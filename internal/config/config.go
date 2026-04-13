@@ -12,7 +12,7 @@ import (
 
 const (
 	defaultConfigPath = "config/config.yaml"
-	defaultRoutesPath   = "config/routes.yaml"
+	defaultRoutesPath = "config/routes.yaml"
 )
 
 // Root est le contenu de config/config.yaml.
@@ -30,9 +30,10 @@ type routesYAML struct {
 }
 
 type routeYAML struct {
-	Prefix   string `yaml:"prefix"`
-	Upstream string `yaml:"upstream"`
-	Timeout  string `yaml:"timeout,omitempty"`
+	Prefix    string   `yaml:"prefix"`
+	Upstream  string   `yaml:"upstream,omitempty"`
+	Upstreams []string `yaml:"upstreams,omitempty"`
+	Timeout   string   `yaml:"timeout,omitempty"`
 }
 
 // App regroupe la configuration résolue (prête pour le routeur / proxy).
@@ -45,9 +46,9 @@ type App struct {
 // Route est une règle préfixe → service amont.
 // Timeout à 0 : le proxy utilisera App.DefaultTimeout (si non nul).
 type Route struct {
-	Prefix   string
-	Upstream *url.URL
-	Timeout  time.Duration
+	Prefix    string
+	Upstreams []*url.URL
+	Timeout   time.Duration
 }
 
 // Load lit un fichier YAML de type Root (config gateway).
@@ -70,22 +71,38 @@ func Load(path string) (Root, error) {
 // GATEWAY_CONFIG : fichier config racine (défaut config/config.yaml).
 // ROUTES_FILE : surcharge du fichier routes (sinon routes_file du YAML, sinon config/routes.yaml).
 func LoadApp() (*App, error) {
-	cfgPath := os.Getenv("GATEWAY_CONFIG")
+	cfgPath, routesPath, err := ResolvePaths()
+	if err != nil {
+		return nil, err
+	}
+	return LoadAppFromPaths(cfgPath, routesPath)
+}
+
+func ResolvePaths() (string, string, error) {
+	cfgPath := strings.TrimSpace(os.Getenv("GATEWAY_CONFIG"))
 	if cfgPath == "" {
 		cfgPath = defaultConfigPath
 	}
 
 	root, err := Load(cfgPath)
 	if err != nil {
-		return nil, err
+		return "", "", err
 	}
 
-	routesPath := os.Getenv("ROUTES_FILE")
+	routesPath := strings.TrimSpace(os.Getenv("ROUTES_FILE"))
 	if routesPath == "" {
-		routesPath = root.RoutesFile
+		routesPath = strings.TrimSpace(root.RoutesFile)
 	}
 	if routesPath == "" {
 		routesPath = defaultRoutesPath
+	}
+	return cfgPath, routesPath, nil
+}
+
+func LoadAppFromPaths(cfgPath, routesPath string) (*App, error) {
+	root, err := Load(cfgPath)
+	if err != nil {
+		return nil, err
 	}
 
 	var defaultTimeout time.Duration
@@ -139,16 +156,28 @@ func loadRoutesFile(path string) ([]Route, error) {
 		}
 		seen[prefix] = struct{}{}
 
-		upstreamStr := strings.TrimSpace(raw.Upstream)
-		if upstreamStr == "" {
-			return nil, fmt.Errorf("routes[%d]: upstream vide", i)
+		upstreamValues := make([]string, 0, 1+len(raw.Upstreams))
+		if s := strings.TrimSpace(raw.Upstream); s != "" {
+			upstreamValues = append(upstreamValues, s)
 		}
-		u, err := url.Parse(upstreamStr)
-		if err != nil {
-			return nil, fmt.Errorf("routes[%d].upstream: %w", i, err)
+		for _, item := range raw.Upstreams {
+			if s := strings.TrimSpace(item); s != "" {
+				upstreamValues = append(upstreamValues, s)
+			}
 		}
-		if u.Scheme == "" || u.Host == "" {
-			return nil, fmt.Errorf("routes[%d].upstream: URL invalide (schéma et hôte requis): %q", i, upstreamStr)
+		if len(upstreamValues) == 0 {
+			return nil, fmt.Errorf("routes[%d]: upstream/upstreams vide", i)
+		}
+		ups := make([]*url.URL, 0, len(upstreamValues))
+		for j, upstreamStr := range upstreamValues {
+			u, err := url.Parse(upstreamStr)
+			if err != nil {
+				return nil, fmt.Errorf("routes[%d].upstreams[%d]: %w", i, j, err)
+			}
+			if u.Scheme == "" || u.Host == "" {
+				return nil, fmt.Errorf("routes[%d].upstreams[%d]: URL invalide (schéma et hôte requis): %q", i, j, upstreamStr)
+			}
+			ups = append(ups, u)
 		}
 
 		var rt time.Duration
@@ -160,9 +189,9 @@ func loadRoutesFile(path string) ([]Route, error) {
 		}
 
 		out = append(out, Route{
-			Prefix:   prefix,
-			Upstream: u,
-			Timeout:  rt,
+			Prefix:    prefix,
+			Upstreams: ups,
+			Timeout:   rt,
 		})
 	}
 

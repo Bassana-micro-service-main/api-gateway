@@ -1,0 +1,115 @@
+# Dois etre mis a l'exterieur de la gateway, car la gateway est un seul point d'entrée pour tous les services
+
+# =============================================================================
+# Stack DEV intégrée : gateway + auth + user_profile + BDD (un seul point d’entrée : 8080)
+# =============================================================================
+# Lancer uniquement ce fichier depuis ce répertoire :
+#   docker compose -f docker-compose.dev-stack.yml up --build
+#
+# Tester un service SEUL : utiliser le docker-compose du projet (profil dev) :
+#   cd api-gateway   && docker compose --profile dev up --build
+#   cd auth          && docker compose --profile dev up --build
+#   cd user_profile  && docker compose --profile dev up --build
+#
+# Règles ports : .cursor/rules dans api-gateway (gateway 8080, auth 8100, user 8200).
+# =============================================================================
+
+name: services-stack
+
+networks:
+  backend:
+    name: services_backend
+
+services:
+  api-gateway:
+    container_name: api_gateway-dev
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile.dev
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./api-gateway:/app
+    environment:
+      PORT: "8080"
+    networks:
+      - backend
+    depends_on:
+      - auth-service
+      - user-service
+
+  auth-service:
+    build:
+      context: ./auth
+      dockerfile: Dockerfile.dev
+    expose:
+      - "8100"
+    environment:
+      SERVER_PORT: "8100"
+      SERVER_SERVLET_CONTEXT_PATH: "/api"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://auth-db:5432/auth_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      SPRING_APPLICATION_JSON: '{"auth":{"user-profile":{"base-url":"http://user-service:8200"}}}'
+    depends_on:
+      - auth-db-dev
+    networks:
+      - backend
+
+  auth-db-dev:
+    image: postgres:18
+    container_name: auth_dev-db
+    environment:
+      POSTGRES_DB: auth_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - auth_pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+
+  user-service:
+    build:
+      context: ./user_profile
+      dockerfile: Dockerfile.dev
+    command: sh -c "pnpm exec prisma migrate deploy && pnpm exec prisma generate && pnpm run start:dev"
+    expose:
+      - "8200"
+    volumes:
+      - ./user_profile:/app
+      - user_profile_node_modules:/app/node_modules
+    env_file:
+      - ./user_profile/src/infrastructure/config/.env.dev
+    environment:
+      PORT: "8200"
+      DB_HOST: user-profile-db
+      DATABASE_URL: postgresql://postgres:postgres@user-profile-db:5432/user_profile-db
+      API_GATEWAY_URL: http://api-gateway:8080
+    depends_on:
+      - user-profile-db-dev
+    networks:
+      - backend
+
+  user-profile-db-dev:
+    image: postgres:16
+    container_name: user_profile-db-dev
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: user_profile-db
+    ports:
+      - "5434:5432"
+    volumes:
+      - user_profile_pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+
+volumes:
+  auth_pgdata:
+    driver: local
+  user_profile_pgdata:
+    driver: local
+  user_profile_node_modules:
+    driver: local

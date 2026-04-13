@@ -4,18 +4,19 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"time"
 
 	"api-gateway/internal/config"
-
-	"github.com/go-chi/chi/v5"
+	"api-gateway/internal/router"
 )
 
 func main() {
-	app, err := config.LoadApp()
+	manager, err := config.NewManager()
 	if err != nil {
 		slog.Error("config", "err", err)
 		os.Exit(1)
 	}
+	app, _ := manager.Snapshot()
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -30,24 +31,30 @@ func main() {
 		"default_timeout", app.DefaultTimeout,
 	)
 
-	r := chi.NewRouter()
-	r.Get("/health", health)
-	r.Get("/", home)
+	go watchConfig(manager)
+
+	h := router.NewWithManager(manager)
 
 	slog.Info("listening", "addr", ":"+port)
-	if err := http.ListenAndServe(":"+port, r); err != nil {
+	if err := http.ListenAndServe(":"+port, h); err != nil {
 		slog.Error("server", "err", err)
 		os.Exit(1)
 	}
 }
 
-func health(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(`{"status":"ok"}`))
-}
+func watchConfig(manager *config.Manager) {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
 
-func home(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte("api-gateway"))
+	for range ticker.C {
+		changed, err := manager.ReloadIfChanged()
+		if err != nil {
+			slog.Error("config reload", "err", err)
+			continue
+		}
+		if changed {
+			app, version := manager.Snapshot()
+			slog.Info("config reloaded", "version", version, "routes", len(app.Routes))
+		}
+	}
 }

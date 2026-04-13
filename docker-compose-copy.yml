@@ -1,0 +1,6 @@
+# Dois etre mis a l'exterieur de la gateway, car la gateway est un seul point d'entrée pour tous les services
+
+# Définition détaillée : docker-compose.dev-stack.yml
+# (évite de dupliquer la stack ; pratique pour : docker compose up depuis ce dossier)
+include:
+  - docker-compose.dev-stack.yml
