@@ -17,13 +17,20 @@ Ces valeurs complètent la règle **plages de ports** (`infrastructure-port-rang
 | Order Service   | 8201 |
 | Product Service | 8202 |
 
-## Observability
+## Observability (hôte, plage 8500–8599)
 
-| Service    | Port |
-|------------|------|
-| Prometheus | 8500 |
-| Grafana    | 8501 |
-| Jaeger UI  | 8502 |
+| Service | Port hôte (accès navigateur / SDK depuis la machine) | Port dans le conteneur |
+|---------|------------------------------------------------------|-------------------------|
+| Prometheus | 8500 | 9090 |
+| Grafana | 8501 | 3000 |
+| Loki (API) | 8502 | 3100 |
+| Tempo (API HTTP) | 8503 | 3200 |
+| OTEL Collector OTLP gRPC | 8504 | 4317 |
+| OTEL Collector OTLP HTTP | 8505 | 4318 |
+| OTEL Collector (expo Prometheus pour scrape interne) | 8506 | 8889 |
+| OTEL Collector health | 8507 | 13133 |
+
+Sur le réseau Docker interne, les services se joignent toujours par **nom** et **port conteneur** (ex. `http://prometheus:9090`).
 
 ## Bases de données
 

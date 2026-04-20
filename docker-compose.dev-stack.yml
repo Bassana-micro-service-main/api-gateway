@@ -1,7 +1,7 @@
-# Dois etre mis a l'exterieur de la gateway, car la gateway est un seul point d'entrée pour tous les services
-
 # =============================================================================
-# Stack DEV intégrée : gateway + auth + user_profile + BDD (un seul point d’entrée : 8080)
+# Stack DEV intégrée : gateway + auth + user_profile + audit-service + BDD (un seul point d’entrée : 8080)
+# Monitoring (inclus via monitoring/docker-compose.yml), plage hôte 8500–8599 (cf. api-gateway/.cursor/rules) :
+# Prometheus :8500, Grafana :8501, Loki :8502, Tempo :8503, OTLP gRPC :8504 / HTTP :8505, collector metrics :8506, health :8507.
 # =============================================================================
 # Lancer uniquement ce fichier depuis ce répertoire :
 #   docker compose -f docker-compose.dev-stack.yml up --build
@@ -15,6 +15,9 @@
 # =============================================================================
 
 name: services-stack
+
+include:
+  - path: monitoring/docker-compose.yml
 
 networks:
   backend:
@@ -32,11 +35,13 @@ services:
       - ./api-gateway:/app
     environment:
       PORT: "8080"
+      AUDIT_SERVICE_URL: http://audit-service:8300
     networks:
       - backend
     depends_on:
       - auth-service
       - user-service
+      - audit-service
 
   auth-service:
     build:
@@ -47,17 +52,18 @@ services:
     environment:
       SERVER_PORT: "8100"
       SERVER_SERVLET_CONTEXT_PATH: "/api"
-      SPRING_DATASOURCE_URL: jdbc:postgresql://auth-db:5432/auth_db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://auth-db-dev:5432/auth_db
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
       SPRING_APPLICATION_JSON: '{"auth":{"user-profile":{"base-url":"http://user-service:8200"}}}'
+      AUDIT_SERVICE_URL: http://audit-service:8300
     depends_on:
       - auth-db-dev
     networks:
       - backend
 
   auth-db-dev:
-    image: postgres:18
+    image: postgres:16
     container_name: auth_dev-db
     environment:
       POSTGRES_DB: auth_db
@@ -84,9 +90,10 @@ services:
       - ./user_profile/src/infrastructure/config/.env.dev
     environment:
       PORT: "8200"
-      DB_HOST: user-profile-db
-      DATABASE_URL: postgresql://postgres:postgres@user-profile-db:5432/user_profile-db
+      DB_HOST: user-profile-db-dev
+      DATABASE_URL: postgresql://postgres:postgres@user-profile-db-dev:5432/user_profile-db
       API_GATEWAY_URL: http://api-gateway:8080
+      AUDIT_SERVICE_URL: http://audit-service:8300
     depends_on:
       - user-profile-db-dev
     networks:
@@ -106,10 +113,40 @@ services:
     networks:
       - backend
 
+  audit-service:
+    build:
+      context: ./audit-service
+      dockerfile: Dockerfile.dev
+    expose:
+      - "8300"
+    environment:
+      PORT: "8300"
+      DATABASE_URL: postgresql://postgres:postgres@audit-db-dev:5432/audit-db-dev
+    depends_on:
+      - audit-db-dev
+    networks:
+      - backend
+
+  audit-db-dev:
+    image: postgres:16
+    container_name: audit-db-dev
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: audit-db-dev
+    ports:
+      - "5435:5432"
+    volumes:
+      - audit_pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+
 volumes:
   auth_pgdata:
     driver: local
   user_profile_pgdata:
     driver: local
   user_profile_node_modules:
+    driver: local
+  audit_pgdata:
     driver: local
