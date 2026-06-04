@@ -8,6 +8,12 @@ import (
 )
 
 func Auth() func(http.Handler) http.Handler {
+	if os.Getenv("AUTH_ENFORCE") == "false" {
+		return func(next http.Handler) http.Handler {
+			return next
+		}
+	}
+
 	verifyURL := os.Getenv("AUTH_VERIFY_URL")
 	if strings.TrimSpace(verifyURL) == "" {
 		verifyURL = "http://auth-service:8100/api/auth/verify"
