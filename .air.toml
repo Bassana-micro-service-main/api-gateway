@@ -2,7 +2,7 @@ root = "."
 tmp_dir = "tmp"
 
 [build]
-  cmd = "go build -o ./tmp/main ./cmd/api-gateway"
+  cmd = "go build -buildvcs=false -o ./tmp/main ./cmd/api-gateway"
   bin = "./tmp/main"
   delay = 500
   exclude_dir = ["tmp", "vendor", ".git"]

@@ -9,13 +9,18 @@ Ces valeurs complètent la règle **plages de ports** (`infrastructure-port-rang
 
 ## Services applicatifs
 
-| Service         | Port |
-|-----------------|------|
-| API Gateway     | 8080 |
-| Auth Service    | 8100 |
-| User Service    | 8200 |
-| Order Service   | 8201 |
-| Product Service | 8202 |
+| Service              | Port |
+|----------------------|------|
+| API Gateway          | 8080 |
+| Auth Service         | 8100 |
+| Product Service      | 8202 |
+| Branch Service       | 8203 |
+| Procurement Service  | 8204 |
+| Support Service      | 8205 |
+| Media Service        | 8206 |
+| Audit Service        | 8300 |
+| Siège frontend (dev) | 3000 |
+| Filiale frontend (dev) | 3001 |
 
 ## Observability (hôte, plage 8500–8599)
 
@@ -36,9 +41,13 @@ Sur le réseau Docker interne, les services se joignent toujours par **nom** et 
 
 | Service             | Port côté hôte (mapping dev / accès local) | Port dans le conteneur |
 |---------------------|---------------------------------------------|-------------------------|
-| PostgreSQL (auth)   | 5432                                        | 5432                    |
-| PostgreSQL (users)  | 5433                                        | 5432                    |
-| PostgreSQL (orders) | 5434                                        | 5432                    |
+| PostgreSQL (auth, shared) | 5433                                  | 5432                    |
+| PostgreSQL (branch)       | 5436                                  | 5432                    |
+| PostgreSQL (product)      | 5437                                  | 5432                    |
+| PostgreSQL (procurement)  | 5438                                  | 5432                    |
+| PostgreSQL (support)      | 5439                                  | 5432                    |
+| PostgreSQL (media)        | 5442                                  | 5432                    |
+| PostgreSQL (audit, shared)| 5435                                  | 5432                    |
 | Redis               | 6379                                        | 6379                    |
 | MongoDB             | 27017                                       | 27017                   |
 
