@@ -1,0 +1,443 @@
+# =============================================================================
+# Stack DEV MeubleZone : gateway + microservices e-commerce + BDD + monitoring
+# Auth & audit : services partagés depuis « Service globaux » (chemins relatifs).
+# Monitoring (8500–8507), point d'entrée API : 8080.
+# =============================================================================
+# Lancer depuis la racine du dépôt :
+#   docker compose -f docker-compose.dev-stack.yml up --build
+#
+# Avec auth & audit (Service globaux, même parent My_Applications) :
+#   docker compose -f docker-compose.dev-stack.yml --profile shared up --build
+#
+# user_profile + user_role sont démarrés par défaut (menu Utilisateurs du siège).
+# Chemins relatifs : ../Service globaux/user_profile et ../Service globaux/user_role_service
+#
+# Un service seul (profil dev) :
+#   cd branch-service && docker compose --profile dev up --build
+# =============================================================================
+
+name: meublezone-stack
+
+include:
+  - path: monitoring/docker-compose.yml
+
+networks:
+  backend:
+    name: meublezone_backend
+
+services:
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile.dev
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./api-gateway:/app
+      - go_mod_cache:/go/pkg/mod
+      - go_build_cache:/root/.cache/go-build
+    environment:
+      PORT: "8080"
+      # Dev local : pas de JWT obligatoire (le front envoie X-Permissions / X-Branch-Id).
+      AUTH_ENFORCE: "false"
+      AUDIT_SERVICE_URL: http://audit-service:8300
+      AUTH_VERIFY_URL: http://auth-service:8100/api/auth/verify
+      RATE_LIMIT_RPS: "80"
+      RATE_LIMIT_BURST: "150"
+      GOMODCACHE: /go/pkg/mod
+      GOCACHE: /root/.cache/go-build
+    networks:
+      - backend
+    depends_on:
+      - branch-service
+      - product-service
+      - procurement-service
+      - media-service
+      - support-service
+      - user_profile-service
+      - user_role-service
+
+  # ─── Microservices e-commerce (plage 8200–8299) ───────────────────────────
+
+  branch-service:
+    build:
+      context: ./branch-service
+      dockerfile: Dockerfile.dev
+    command: sh -c "pnpm exec prisma db push && pnpm run start:dev"
+    expose:
+      - "8203"
+    volumes:
+      - ./branch-service:/app
+      - branch_node_modules:/app/node_modules
+      - branch_pnpm_store:/pnpm/store
+    env_file:
+      - ./branch-service/src/infrastructure/config/.env.dev
+    environment:
+      PORT: "8203"
+      DATABASE_URL: postgresql://postgres:postgres@branch-db-dev:5432/branch_db
+      API_GATEWAY_URL: http://api-gateway:8080
+      AUDIT_SERVICE_URL: http://audit-service:8300
+    depends_on:
+      - branch-db-dev
+    networks:
+      - backend
+
+  branch-db-dev:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: branch_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5436:5432"
+    volumes:
+      - branch_pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+
+  product-service:
+    build:
+      context: ./product-service
+      dockerfile: Dockerfile.dev
+    command: sh -c "pnpm exec prisma migrate deploy && pnpm run start:dev"
+    expose:
+      - "8202"
+    volumes:
+      - ./product-service:/app
+      - product_node_modules:/app/node_modules
+      - product_pnpm_store:/pnpm/store
+    env_file:
+      - ./product-service/src/infrastructure/config/.env.dev
+    environment:
+      PORT: "8202"
+      DATABASE_URL: postgresql://postgres:postgres@product-db-dev:5432/product_db
+      API_GATEWAY_URL: http://api-gateway:8080
+      AUDIT_SERVICE_URL: http://audit-service:8300
+    depends_on:
+      - product-db-dev
+    networks:
+      - backend
+
+  product-db-dev:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: product_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5437:5432"
+    volumes:
+      - product_pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+
+  procurement-service:
+    build:
+      context: ./procurement-service
+      dockerfile: Dockerfile.dev
+    command: sh -c "pnpm exec prisma migrate deploy && pnpm run start:dev"
+    expose:
+      - "8204"
+    volumes:
+      - ./procurement-service:/app
+      - procurement_node_modules:/app/node_modules
+      - procurement_pnpm_store:/pnpm/store
+    env_file:
+      - ./procurement-service/src/infrastructure/config/.env.dev
+    environment:
+      PORT: "8204"
+      DATABASE_URL: postgresql://postgres:postgres@procurement-db-dev:5432/procurement_db
+      API_GATEWAY_URL: http://api-gateway:8080
+      AUDIT_SERVICE_URL: http://audit-service:8300
+    depends_on:
+      - procurement-db-dev
+    networks:
+      - backend
+
+  procurement-db-dev:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: procurement_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5438:5432"
+    volumes:
+      - procurement_pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+
+  media-service:
+    build:
+      context: ./media-service
+      dockerfile: Dockerfile.dev
+    command: sh -c "npx prisma db push && npx prisma generate && npm run start:dev"
+    expose:
+      - "8206"
+    volumes:
+      - ./media-service:/app
+      - media_node_modules:/app/node_modules
+    env_file:
+      - ./media-service/src/infrastructure/config/.env.dev
+    environment:
+      PORT: "8206"
+      DATABASE_URL: postgresql://postgres:postgres@media-db-dev:5432/media-db
+      API_GATEWAY_URL: http://api-gateway:8080
+      AUDIT_SERVICE_URL: http://audit-service:8300
+    depends_on:
+      - media-db-dev
+    networks:
+      - backend
+
+  media-db-dev:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: media-db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5442:5432"
+    volumes:
+      - media_pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+
+  support-service:
+    build:
+      context: ./support-service
+      dockerfile: Dockerfile.dev
+    command: sh -c "pnpm exec prisma migrate deploy && pnpm run start:dev"
+    expose:
+      - "8205"
+    volumes:
+      - ./support-service:/app
+      - support_node_modules:/app/node_modules
+      - support_pnpm_store:/pnpm/store
+    env_file:
+      - ./support-service/src/infrastructure/config/.env.dev
+    environment:
+      PORT: "8205"
+      DATABASE_URL: postgresql://postgres:postgres@support-db-dev:5432/support_db
+      API_GATEWAY_URL: http://api-gateway:8080
+      AUDIT_SERVICE_URL: http://audit-service:8300
+    depends_on:
+      - support-db-dev
+    networks:
+      - backend
+
+  support-db-dev:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: support_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5439:5432"
+    volumes:
+      - support_pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+
+  # ─── Service globaux : comptes & rôles (menu Utilisateurs siège) ───────────
+
+  user_profile-service:
+    build:
+      context: ../Service globaux/user_profile
+      dockerfile: Dockerfile.dev
+    command: sh -c "pnpm exec prisma migrate deploy && pnpm run start:dev"
+    expose:
+      - "8200"
+    volumes:
+      - ../Service globaux/user_profile:/app
+      - user_profile_node_modules:/app/node_modules
+      - user_profile_pnpm_store:/pnpm/store
+    env_file:
+      - ../Service globaux/user_profile/src/infrastructure/config/.env.dev
+    environment:
+      PORT: "8200"
+      DATABASE_URL: postgresql://postgres:postgres@user-profile-db-dev:5432/user_profile-db
+      API_GATEWAY_URL: http://api-gateway:8080
+      AUDIT_SERVICE_URL: http://audit-service:8300
+    depends_on:
+      - user-profile-db-dev
+    networks:
+      - backend
+
+  user-profile-db-dev:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: user_profile-db
+    ports:
+      - "5440:5432"
+    volumes:
+      - user_profile_pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+
+  user_role-service:
+    build:
+      context: ../Service globaux/user_role_service
+      dockerfile: Dockerfile.dev
+    command: sh -c "pnpm exec prisma db push --schema=src/infrastructure/database/prisma/schema.prisma && pnpm exec prisma generate --schema=src/infrastructure/database/prisma/schema.prisma && pnpm run start:dev"
+    expose:
+      - "8210"
+    volumes:
+      - ../Service globaux/user_role_service:/app
+      - user_role_node_modules:/app/node_modules
+      - user_role_pnpm_store:/pnpm/store
+    env_file:
+      - ../Service globaux/user_role_service/src/infrastructure/config/.env.dev
+    environment:
+      PORT: "8210"
+      DATABASE_URL: postgresql://postgres:postgres@user-role-db-dev:5432/user_role-db
+      API_GATEWAY_URL: http://api-gateway:8080
+      AUDIT_SERVICE_URL: http://audit-service:8300
+    depends_on:
+      - user-role-db-dev
+    networks:
+      - backend
+
+  user-role-db-dev:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: user_role-db
+    ports:
+      - "5441:5432"
+    volumes:
+      - user_role_pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+
+  # ─── Services partagés (Service globaux, profil shared) ───────────────────
+
+  auth-service:
+    profiles: ["shared"]
+    build:
+      context: ../Service globaux/auth
+      dockerfile: Dockerfile.dev
+    expose:
+      - "8100"
+    volumes:
+      - ../Service globaux/auth:/app
+      - gradle_cache:/home/gradle/.gradle
+    environment:
+      SERVER_PORT: "8100"
+      SERVER_SERVLET_CONTEXT_PATH: "/api"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://auth-db-dev:5432/auth_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      AUDIT_SERVICE_URL: http://audit-service:8300
+    depends_on:
+      - auth-db-dev
+    networks:
+      - backend
+
+  auth-db-dev:
+    profiles: ["shared"]
+    image: postgres:16
+    environment:
+      POSTGRES_DB: auth_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - auth_pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+
+  audit-service:
+    profiles: ["shared"]
+    build:
+      context: ../Service globaux/audit-service
+      dockerfile: Dockerfile.dev
+    expose:
+      - "8300"
+    volumes:
+      - ../Service globaux/audit-service:/app
+      - cargo_registry_cache:/usr/local/cargo/registry
+      - cargo_git_cache:/usr/local/cargo/git
+      - cargo_target_cache:/app/target
+    environment:
+      PORT: "8300"
+      DATABASE_URL: postgresql://postgres:postgres@audit-db-dev:5432/audit-db-dev
+    depends_on:
+      - audit-db-dev
+    networks:
+      - backend
+
+  audit-db-dev:
+    profiles: ["shared"]
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: audit-db-dev
+    ports:
+      - "5435:5432"
+    volumes:
+      - audit_pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+
+volumes:
+  branch_pgdata:
+    driver: local
+  product_pgdata:
+    driver: local
+  procurement_pgdata:
+    driver: local
+  support_pgdata:
+    driver: local
+  media_pgdata:
+    driver: local
+  media_node_modules:
+    driver: local
+  branch_node_modules:
+    driver: local
+  product_node_modules:
+    driver: local
+  procurement_node_modules:
+    driver: local
+  support_node_modules:
+    driver: local
+  branch_pnpm_store:
+    driver: local
+  product_pnpm_store:
+    driver: local
+  procurement_pnpm_store:
+    driver: local
+  support_pnpm_store:
+    driver: local
+  auth_pgdata:
+    driver: local
+  user_profile_pgdata:
+    driver: local
+  user_profile_node_modules:
+    driver: local
+  user_profile_pnpm_store:
+    driver: local
+  user_role_pgdata:
+    driver: local
+  user_role_node_modules:
+    driver: local
+  user_role_pnpm_store:
+    driver: local
+  audit_pgdata:
+    driver: local
+  gradle_cache:
+    driver: local
+  cargo_registry_cache:
+    driver: local
+  cargo_git_cache:
+    driver: local
+  cargo_target_cache:
+    driver: local
+  go_mod_cache:
+    driver: local
+  go_build_cache:
+    driver: local

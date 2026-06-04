@@ -9,29 +9,45 @@ Ces valeurs complètent la règle **plages de ports** (`infrastructure-port-rang
 
 ## Services applicatifs
 
-| Service         | Port |
-|-----------------|------|
-| API Gateway     | 8080 |
-| Auth Service    | 8100 |
-| User Service    | 8200 |
-| Order Service   | 8201 |
-| Product Service | 8202 |
+| Service              | Port |
+|----------------------|------|
+| API Gateway          | 8080 |
+| Auth Service         | 8100 |
+| Product Service      | 8202 |
+| Branch Service       | 8203 |
+| Procurement Service  | 8204 |
+| Support Service      | 8205 |
+| Media Service        | 8206 |
+| Audit Service        | 8300 |
+| Siège frontend (dev) | 3000 |
+| Filiale frontend (dev) | 3001 |
 
-## Observability
+## Observability (hôte, plage 8500–8599)
 
-| Service    | Port |
-|------------|------|
-| Prometheus | 8500 |
-| Grafana    | 8501 |
-| Jaeger UI  | 8502 |
+| Service | Port hôte (accès navigateur / SDK depuis la machine) | Port dans le conteneur |
+|---------|------------------------------------------------------|-------------------------|
+| Prometheus | 8500 | 9090 |
+| Grafana | 8501 | 3000 |
+| Loki (API) | 8502 | 3100 |
+| Tempo (API HTTP) | 8503 | 3200 |
+| OTEL Collector OTLP gRPC | 8504 | 4317 |
+| OTEL Collector OTLP HTTP | 8505 | 4318 |
+| OTEL Collector (expo Prometheus pour scrape interne) | 8506 | 8889 |
+| OTEL Collector health | 8507 | 13133 |
+
+Sur le réseau Docker interne, les services se joignent toujours par **nom** et **port conteneur** (ex. `http://prometheus:9090`).
 
 ## Bases de données
 
 | Service             | Port côté hôte (mapping dev / accès local) | Port dans le conteneur |
 |---------------------|---------------------------------------------|-------------------------|
-| PostgreSQL (auth)   | 5432                                        | 5432                    |
-| PostgreSQL (users)  | 5433                                        | 5432                    |
-| PostgreSQL (orders) | 5434                                        | 5432                    |
+| PostgreSQL (auth, shared) | 5433                                  | 5432                    |
+| PostgreSQL (branch)       | 5436                                  | 5432                    |
+| PostgreSQL (product)      | 5437                                  | 5432                    |
+| PostgreSQL (procurement)  | 5438                                  | 5432                    |
+| PostgreSQL (support)      | 5439                                  | 5432                    |
+| PostgreSQL (media)        | 5442                                  | 5432                    |
+| PostgreSQL (audit, shared)| 5435                                  | 5432                    |
 | Redis               | 6379                                        | 6379                    |
 | MongoDB             | 27017                                       | 27017                   |
 

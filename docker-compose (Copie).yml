@@ -1,0 +1,5 @@
+# Stack MeubleZone — voir DOCKER.md
+#   docker compose up --build
+#   docker compose --profile shared up --build   # + auth/audit (Service globaux)
+include:
+  - docker-compose.dev-stack.yml

@@ -1,17 +1,71 @@
 # Routage : préfixe de chemin → URL de base du service amont (sans slash final).
-# Le préfixe est retiré ou conservé selon la logique du proxy (étape suivante).
-# Ports alignés sur .cursor/rules/service-default-ports.mdc
+# Noms d'hôte = services Docker sur le réseau meublezone_backend (docker-compose.dev-stack.yml).
+# Ports : api-gateway/.cursor/rules/service-default-ports.mdc
 
 routes:
+  # ─── Service globaux (profil docker shared) ───────────────────────────────
   - prefix: "/api/auth"
     upstream: "http://auth-service:8100"
-    # timeout: "15s"
 
   - prefix: "/api/users"
-    upstream: "http://user-service:8200"
+    upstream: "http://user_profile-service:8200"
 
-  - prefix: "/api/orders"
-    upstream: "http://order-service:8201"
+  - prefix: "/api/user-roles"
+    upstream: "http://user_role-service:8210"
 
+  - prefix: "/api/roles"
+    upstream: "http://user_role-service:8210"
+
+  - prefix: "/api/permissions"
+    upstream: "http://user_role-service:8210"
+
+  - prefix: "/api/role-permissions"
+    upstream: "http://user_role-service:8210"
+
+  # ─── Branch service (8203) ────────────────────────────────────────────────
+  - prefix: "/api/branches"
+    upstream: "http://branch-service:8203"
+  - prefix: "/api/employees"
+    upstream: "http://branch-service:8203"
+
+  # ─── Product service (8202) ───────────────────────────────────────────────
   - prefix: "/api/products"
     upstream: "http://product-service:8202"
+  - prefix: "/api/categories"
+    upstream: "http://product-service:8202"
+  - prefix: "/api/carts"
+    upstream: "http://product-service:8202"
+  - prefix: "/api/orders"
+    upstream: "http://product-service:8202"
+
+  # ─── Procurement service (8204) ───────────────────────────────────────────
+  - prefix: "/api/purchase-orders"
+    upstream: "http://procurement-service:8204"
+  - prefix: "/api/supply-orders"
+    upstream: "http://procurement-service:8204"
+  - prefix: "/api/suppliers"
+    upstream: "http://procurement-service:8204"
+  - prefix: "/api/carriers"
+    upstream: "http://procurement-service:8204"
+  - prefix: "/api/shipments"
+    upstream: "http://procurement-service:8204"
+  - prefix: "/api/central-inventory"
+    upstream: "http://procurement-service:8204"
+  - prefix: "/api/central-stock-movements"
+    upstream: "http://procurement-service:8204"
+
+  # ─── Media service (8206) ─────────────────────────────────────────────────
+  - prefix: "/api/files"
+    upstream: "http://media-service:8206"
+  - prefix: "/api/types"
+    upstream: "http://media-service:8206"
+
+  # ─── Support service (8205) ───────────────────────────────────────────────
+  - prefix: "/api/tickets"
+    upstream: "http://support-service:8205"
+  - prefix: "/api/reviews"
+    upstream: "http://support-service:8205"
+  - prefix: "/api/faq-entries"
+    upstream: "http://support-service:8205"
+  - prefix: "/api/chat-sessions"
+    upstream: "http://support-service:8205"
